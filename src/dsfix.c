@@ -27,6 +27,7 @@
 #include <string.h>
 #include <wchar.h>
 
+#define DSFIX_VERSION "1.0.0"
 #define DSFIX_COUNT 19
 #define MIN_SONY_VERSION_MS 0x00010009u /* 1.9 */
 
@@ -322,7 +323,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
         slash = wcsrchr(g_dir, L'\\');
         if (slash) slash[1] = L'\0';
         log_open();
-        log_line("DualSense fix loaded");
+        log_line("DualSense fix " DSFIX_VERSION " loaded");
         find_sony();
         if (g_sony[0]) patch();
     }

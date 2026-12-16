@@ -1,4 +1,4 @@
-# Detroit DualSense fix (work in progress)
+# Detroit DualSense fix
 
 Native DualSense support for Detroit: Become Human on PC, without Steam Input.
 
@@ -36,8 +36,13 @@ No Sony files are included. No game file is modified on disk except
 
 ## Install
 
-1. In the game folder, rename `libScepad.dll` to `libScePad_orig.dll`.
-2. Copy this mod's `libScePad.dll` into the game folder.
+1. Close the game.
+2. In the game folder, rename `libScepad.dll` to `libScePad_orig.dll`.
+3. Copy this mod's `libScePad.dll` into the game folder.
+
+A game update or "Verify integrity of game files" in Steam can put the
+original `libScepad.dll` back; if the DualSense misbehaves again, repeat the
+steps.
 
 `DualSenseFix.log` in the game folder says what it found and did.
 
@@ -61,12 +66,17 @@ game files in Steam.
 
 ## Status
 
-- Demo: working (controls, live-tested 2026-12-15).
+- Demo: working (controls, live-tested 2026-12-15, DualSense over USB).
+- Not tested: Bluetooth.
 - Not tested: touchpad and motion actions. The game uses its original PS4
   touchpad and motion controls when it sees a PlayStation pad, and the demo
   has such actions. If they do not respond through Sony's library they could
   block progress.
-- Not tested: the full game.
+- Not tested: the full game. The mod patches only a game whose pad check it
+  recognises; otherwise it passes everything to the original library and the
+  log says "not patching". If the full game asks for a libScePad function the
+  mod does not provide, Windows refuses to start the game; uninstall the mod
+  and please report it.
 
 ## Build
 
