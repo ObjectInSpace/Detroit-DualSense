@@ -73,7 +73,7 @@ game files in Steam.
 
 ## Status
 
-- Demo: working (controls, live-tested 2026-12-16 with version 1.1.0, DualSense
+- Demo: working (controls, live-tested 2026-12-16, DualSense
   over USB).
 - Not tested: Bluetooth.
 - Not tested: touchpad and motion actions. The game uses its original PS4
