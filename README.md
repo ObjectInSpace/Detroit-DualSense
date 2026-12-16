@@ -29,7 +29,8 @@ No Sony files are included. No game file is modified on disk except
 - A Sony-published PC game installed, so that
   `%ProgramData%\Sony Interactive Entertainment Inc\PSPC_SDK` holds libScePad
   1.9 or later. Recent Sony games install this runtime, the PlayStation PC
-  SDK Runtime, and it appears to update itself when such a game runs.
+  SDK Runtime, when Steam first launches them (Until Dawn's setup does), and
+  the runtime later updates itself.
 - Steam Input off for Detroit (Properties, Controller), or Steam will take the
   pad first.
 
@@ -41,10 +42,11 @@ No Sony files are included. No game file is modified on disk except
 `DualSenseFix.log` in the game folder says what it found and did.
 
 If the log says "no libScePad 1.9 or later found", the runtime is too old.
-Start a recent Sony PC game: Sony's runtime checks for updates when a game
-that uses it starts. Running its `PsPcSdkUpdateChecker.exe` by hand is not
-enough; tried on an up-to-date runtime, it exited after a few seconds without
-showing anything or changing any files.
+Playing a recent Sony PC game should bring it up to date: on the machine this
+was tested on, the runtime updated itself from libScePad 1.6 to 1.9 the day a
+Sony game was first played. What exactly triggers an update is not known.
+Running its `PsPcSdkUpdateChecker.exe` by hand did nothing visible, and a
+Sony game running for two minutes did not start the runtime at all.
 
 ## Uninstall
 
