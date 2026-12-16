@@ -27,7 +27,7 @@
 #include <string.h>
 #include <wchar.h>
 
-#define DSFIX_VERSION "1.0.0"
+#define DSFIX_VERSION "1.0.1"
 #define DSFIX_COUNT 19
 
 /* Functions the game's original libScePad 1.0.4.1 exports, in thunks.S order. */
