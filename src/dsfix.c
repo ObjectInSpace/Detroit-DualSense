@@ -12,7 +12,7 @@
  *
  * This DLL takes the place of the game's libScePad.dll. At load it looks for
  * the newest libScePad that Sony's PlayStation PC runtime has installed on
- * this machine (version 1.9 or later, which knows the DualSense). If it finds
+ * this machine, whatever its version. If it finds
  * one, it replaces the game's DirectInput check so that the DualSense and
  * DualSense Edge count as PlayStation pads, and forwards the game's pad calls
  * to Sony's library. Otherwise it forwards them to the game's original
@@ -29,7 +29,6 @@
 
 #define DSFIX_VERSION "1.0.0"
 #define DSFIX_COUNT 19
-#define MIN_SONY_VERSION_MS 0x00010009u /* 1.9 */
 
 /* Functions the game's original libScePad 1.0.4.1 exports, in thunks.S order. */
 static const char *const k_names[DSFIX_COUNT] = {
@@ -250,7 +249,6 @@ static void find_sony(void)
             if (!file_version(candidate, &ms, &ls)) continue;
             log_line("found libScePad %u.%u.%u.%u in %ls\\%ls", HIWORD(ms), LOWORD(ms),
                      HIWORD(ls), LOWORD(ls), a.cFileName, b.cFileName);
-            if (ms < MIN_SONY_VERSION_MS) continue;
             if (!g_sony[0] || ms > g_sony_ms || (ms == g_sony_ms && ls > g_sony_ls)) {
                 wcsncpy(g_sony, candidate, MAX_PATH - 1);
                 g_sony_ms = ms;
@@ -264,7 +262,7 @@ static void find_sony(void)
         log_line("using libScePad %u.%u.%u.%u", HIWORD(g_sony_ms), LOWORD(g_sony_ms),
                  HIWORD(g_sony_ls), LOWORD(g_sony_ls));
     else
-        log_line("no libScePad 1.9 or later found");
+        log_line("no Sony libScePad found");
 }
 
 /* Stand-in for a function the loaded library lacks. */

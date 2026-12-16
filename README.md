@@ -14,7 +14,7 @@ stick and triggers from the wrong axes.
 ## What this mod does
 
 It replaces the game's `libScePad.dll` with a small stand-in. At startup the
-stand-in looks for the newest libScePad (1.9 or later) installed by Sony's
+stand-in looks for the newest libScePad installed by Sony's
 PlayStation PC runtime, which comes with Sony-published PC games. If it finds
 one, it patches the game in memory so the DualSense and DualSense Edge count as
 PlayStation pads, and passes the game's pad calls to Sony's library. If not, it
@@ -27,8 +27,8 @@ No Sony files are included. No game file is modified on disk except
 ## Requirements
 
 - A Sony-published PC game installed, so that
-  `%ProgramData%\Sony Interactive Entertainment Inc\PSPC_SDK` holds libScePad
-  1.9 or later. Recent Sony games install this runtime, the PlayStation PC
+  `%ProgramData%\Sony Interactive Entertainment Inc\PSPC_SDK` holds Sony's
+  libScePad. Recent Sony games install this runtime, the PlayStation PC
   SDK Runtime, when Steam first launches them (Until Dawn's setup does), and
   the runtime updates itself whenever such a game starts it.
 - Steam Input off for Detroit (Properties, Controller), or Steam will take the
@@ -46,8 +46,8 @@ steps.
 
 `DualSenseFix.log` in the game folder says what it found and did.
 
-If the log says "no libScePad 1.9 or later found", the runtime is too old.
-Start a recent Sony PC game and leave it running for a few minutes. In one
+The mod uses the newest libScePad the runtime has installed. To bring the
+runtime up to date, start a recent Sony PC game and leave it running for a few minutes. In one
 test Until Dawn started the runtime about 50 seconds after launch, before any
 sign-in; in another it had not after 75 seconds. When a game starts the
 runtime, the runtime runs
