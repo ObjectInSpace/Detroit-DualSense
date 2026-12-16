@@ -41,10 +41,10 @@ No Sony files are included. No game file is modified on disk except
 `DualSenseFix.log` in the game folder says what it found and did.
 
 If the log says "no libScePad 1.9 or later found", the runtime is too old.
-Run `PsPcSdkUpdateChecker.exe` in the runtime's version folder, under
-`%ProgramData%\Sony Interactive Entertainment Inc\PSPC_SDK\S22`, to get the
-latest version, or start a recent Sony game. (Running the update checker by
-hand has not been tested.)
+Start a recent Sony PC game: Sony's runtime checks for updates when a game
+that uses it starts. Running its `PsPcSdkUpdateChecker.exe` by hand is not
+enough; tried on an up-to-date runtime, it exited after a few seconds without
+showing anything or changing any files.
 
 ## Uninstall
 
