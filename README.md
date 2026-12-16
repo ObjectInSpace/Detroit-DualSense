@@ -28,7 +28,8 @@ No Sony files are included. No game file is modified on disk except
 
 - A Sony-published PC game installed, so that
   `%ProgramData%\Sony Interactive Entertainment Inc\PSPC_SDK` holds libScePad
-  1.9 or later.
+  1.9 or later. Recent Sony games install this runtime, the PlayStation PC
+  SDK Runtime, and it appears to update itself when such a game runs.
 - Steam Input off for Detroit (Properties, Controller), or Steam will take the
   pad first.
 
@@ -38,6 +39,12 @@ No Sony files are included. No game file is modified on disk except
 2. Copy this mod's `libScePad.dll` into the game folder.
 
 `DualSenseFix.log` in the game folder says what it found and did.
+
+If the log says "no libScePad 1.9 or later found", the runtime is too old.
+Run `PsPcSdkUpdateChecker.exe` in the runtime's version folder, under
+`%ProgramData%\Sony Interactive Entertainment Inc\PSPC_SDK\S22`, to get the
+latest version, or start a recent Sony game. (Running the update checker by
+hand has not been tested.)
 
 ## Uninstall
 
