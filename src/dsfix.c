@@ -30,10 +30,14 @@
 #include <string.h>
 #include <wchar.h>
 
-#define DSFIX_VERSION "1.0.0"
-#define DSFIX_COUNT 19
+#define DSFIX_VERSION "1.0.1"
+#define DSFIX_COUNT 31
 
-/* Functions the game's original libScePad 1.0.4.1 exports, in thunks.S order. */
+/*
+ * Every function name in the game's libScePad 1.0.4.1 (the first 19) and in
+ * Sony's libScePad 1.10 (the other 12), in thunks.S order, so a game build that
+ * uses any of them can start. A name the loaded library lacks returns an error.
+ */
 static const char *const k_names[DSFIX_COUNT] = {
     "scePadClose",
     "scePadGetControllerInformation",
@@ -54,6 +58,18 @@ static const char *const k_names[DSFIX_COUNT] = {
     "scePadSetTiltCorrectionState",
     "scePadSetVibration",
     "scePadSetVolumeGain",
+    "scePadGetContainerIdInformation",
+    "scePadGetControllerBusType",
+    "scePadGetControllerType",
+    "scePadGetHandle",
+    "scePadGetTriggerEffectState",
+    "scePadInit2",
+    "scePadInit3",
+    "scePadIsControllerUpdateRequired",
+    "scePadSetAngularVelocityBiasCorrectionState",
+    "scePadSetTriggerEffect",
+    "scePadSetVibrationMode",
+    "scePadTerminate",
 };
 
 /* Read by the thunks in thunks.S. */

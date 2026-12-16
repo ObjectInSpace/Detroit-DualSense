@@ -80,9 +80,10 @@ game files in Steam.
   touchpad and motion controls when it sees a PlayStation pad, and the demo
   has such actions. If they do not respond through Sony's library they could
   block progress.
-- Not tested: the full game. If it asks for a libScePad function the mod does
-  not provide, Windows refuses to start the game; uninstall the mod and please
-  report it.
+- Not tested: the full game. The mod provides every libScePad function name in
+  the demo's library and in Sony's current one (31 in all), so a game build
+  using any of them can start. If the game still will not start with the mod,
+  uninstall it and please report it.
 
 ## Build
 

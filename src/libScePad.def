@@ -21,3 +21,15 @@ EXPORTS
     scePadSetTiltCorrectionState
     scePadSetVibration
     scePadSetVolumeGain
+    scePadGetContainerIdInformation
+    scePadGetControllerBusType
+    scePadGetControllerType
+    scePadGetHandle
+    scePadGetTriggerEffectState
+    scePadInit2
+    scePadInit3
+    scePadIsControllerUpdateRequired
+    scePadSetAngularVelocityBiasCorrectionState
+    scePadSetTriggerEffect
+    scePadSetVibrationMode
+    scePadTerminate

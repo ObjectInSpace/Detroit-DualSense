@@ -62,3 +62,15 @@
     THUNK scePadSetTiltCorrectionState, 16
     THUNK scePadSetVibration, 17
     THUNK scePadSetVolumeGain, 18
+    THUNK scePadGetContainerIdInformation, 19
+    THUNK scePadGetControllerBusType, 20
+    THUNK scePadGetControllerType, 21
+    THUNK scePadGetHandle, 22
+    THUNK scePadGetTriggerEffectState, 23
+    THUNK scePadInit2, 24
+    THUNK scePadInit3, 25
+    THUNK scePadIsControllerUpdateRequired, 26
+    THUNK scePadSetAngularVelocityBiasCorrectionState, 27
+    THUNK scePadSetTriggerEffect, 28
+    THUNK scePadSetVibrationMode, 29
+    THUNK scePadTerminate, 30
