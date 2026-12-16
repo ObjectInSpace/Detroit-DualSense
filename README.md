@@ -16,9 +16,16 @@ stick and triggers from the wrong axes.
 It replaces the game's `libScePad.dll` with a small stand-in. At startup the
 stand-in looks for the newest libScePad installed by Sony's
 PlayStation PC runtime, which comes with Sony-published PC games. If it finds
-one, it patches the game in memory so the DualSense and DualSense Edge count as
-PlayStation pads, and passes the game's pad calls to Sony's library. If not, it
-passes them to the game's original library and changes nothing.
+one, it passes the game's pad calls to Sony's library, and hides the DualSense
+and DualSense Edge from the game's DirectInput so the game reads them only
+through Sony's library, as it does a DualShock 4. If not, it passes them to the
+game's original library and changes nothing.
+
+The hiding works through the game's request to Windows for DirectInput, not by
+changing the game's code, so it does not depend on the exact game build. The
+idea comes from iamwill221's
+[dualsense-support-detroit-become-human](https://github.com/iamwill221/dualsense-support-detroit-become-human),
+which reads the DualSense with its own driver code instead of Sony's library.
 
 No Sony files are included. No game file is modified on disk except
 `libScePad.dll`, which is replaced; the original is kept as
@@ -66,17 +73,16 @@ game files in Steam.
 
 ## Status
 
-- Demo: working (controls, live-tested 2026-12-15, DualSense over USB).
+- Demo: working (controls, live-tested 2026-12-16 with version 1.1.0, DualSense
+  over USB).
 - Not tested: Bluetooth.
 - Not tested: touchpad and motion actions. The game uses its original PS4
   touchpad and motion controls when it sees a PlayStation pad, and the demo
   has such actions. If they do not respond through Sony's library they could
   block progress.
-- Not tested: the full game. The mod patches only a game whose pad check it
-  recognises; otherwise it passes everything to the original library and the
-  log says "not patching". If the full game asks for a libScePad function the
-  mod does not provide, Windows refuses to start the game; uninstall the mod
-  and please report it.
+- Not tested: the full game. If it asks for a libScePad function the mod does
+  not provide, Windows refuses to start the game; uninstall the mod and please
+  report it.
 
 ## Build
 
@@ -90,6 +96,5 @@ be combined with Detroit: Become Human and with Sony's libScePad, neither of
 which is free software. See `LICENSE` for the notice and the permission, and
 `COPYING` for the GPL text.
 
-The mod includes no Sony or Quantic Dream code. It recognises the game's pad
-check by a fingerprint (a hash), not by a copy of it. It loads Sony's library
+The mod includes no Sony or Quantic Dream code. It loads Sony's library
 from the player's own PlayStation PC runtime; do not ship that library with it.

@@ -12,11 +12,14 @@
  *
  * This DLL takes the place of the game's libScePad.dll. At load it looks for
  * the newest libScePad that Sony's PlayStation PC runtime has installed on
- * this machine, whatever its version. If it finds
- * one, it replaces the game's DirectInput check so that the DualSense and
- * DualSense Edge count as PlayStation pads, and forwards the game's pad calls
- * to Sony's library. Otherwise it forwards them to the game's original
- * library, renamed libScePad_orig.dll, and changes nothing.
+ * this machine, whatever its version, and forwards the game's pad calls to it.
+ * It also hides the DualSense and DualSense Edge from the game's DirectInput,
+ * so the game reads them only through Sony's library, as it does a DualShock 4.
+ * The hiding goes through the game's DirectInput8Create import, so it does not
+ * depend on the game's own code. (Hiding the pad from DirectInput this way was
+ * first done by iamwill221's dualsense-support-detroit-become-human.)
+ * Without a Sony runtime it forwards to the game's original library, renamed
+ * libScePad_orig.dll, and hides nothing.
  *
  * No Sony code is included or redistributed.
  */
@@ -27,7 +30,7 @@
 #include <string.h>
 #include <wchar.h>
 
-#define DSFIX_VERSION "1.0.1"
+#define DSFIX_VERSION "1.1.0"
 #define DSFIX_COUNT 19
 
 /* Functions the game's original libScePad 1.0.4.1 exports, in thunks.S order. */
@@ -56,33 +59,10 @@ static const char *const k_names[DSFIX_COUNT] = {
 /* Read by the thunks in thunks.S. */
 void *dsfix_fn[DSFIX_COUNT];
 
-/*
- * The game's check is recognised by a fingerprint, not by its bytes, so this
- * source carries no game code. The check starts 4 bytes before the DualShock 4
- * USB id 054C:05C4 it compares against (4C 05 C4 05, an immediate operand) and
- * is 147 bytes long. A candidate is accepted only if all 147 bytes have this
- * 64-bit FNV-1a hash, so any build where the check differs is left alone.
- * Demo build of 2021-10-25: one match, at +0x5D4360.
- */
-#define CHECK_LEN 147
-#define CHECK_ID_OFFSET 4
-#define CHECK_FNV1A64 0xE240CFB2FA1EDF28ull
-static const unsigned char k_ds4_id[4] = {0x4C, 0x05, 0xC4, 0x05};
-
-static unsigned long long fnv1a64(const unsigned char *p, size_t n)
-{
-    unsigned long long h = 0xCBF29CE484222325ull;
-    while (n--) h = (h ^ *p++) * 0x100000001B3ull;
-    return h;
-}
-
-#define JMP_LEN 14 /* jmp qword ptr [rip+0] ; dq target */
-
 static wchar_t g_dir[MAX_PATH];  /* this DLL's folder, with trailing backslash */
 static wchar_t g_sony[MAX_PATH]; /* chosen Sony libScePad, or empty */
 static DWORD g_sony_ms, g_sony_ls;
-static unsigned char *g_patched_at;
-static unsigned char g_saved[JMP_LEN];
+static volatile LONG g_using_sony; /* Sony's library is loaded: hide the DualSense */
 static INIT_ONCE g_once = INIT_ONCE_STATIC_INIT;
 static HANDLE g_log = INVALID_HANDLE_VALUE;
 
@@ -114,90 +94,153 @@ static void log_open(void)
                         FILE_ATTRIBUTE_NORMAL, NULL);
 }
 
-/* Replacement for the game's check: DirectInput's DIDEVICEINSTANCEA in rcx. */
-static unsigned char is_playstation_pad(const unsigned char *inst)
+/* DualSense or DualSense Edge, from DirectInput's guidProduct ("PIDVID" form). */
+static int is_dualsense(const GUID *product)
 {
-    static const unsigned char tail[12] = {0, 0, 0, 0, 0, 0, 'P', 'I', 'D', 'V', 'I', 'D'};
-    DWORD vid_pid;
-    memcpy(&vid_pid, inst + 0x14, sizeof vid_pid); /* guidProduct.Data1 = PID:VID */
-    if (memcmp(inst + 0x18, tail, sizeof tail) != 0) return 0;
-    switch (vid_pid) {
-    case 0x05C4054Cu: /* DualShock 4 */
-    case 0x09CC054Cu: /* DualShock 4, second model */
-    case 0x0CE6054Cu: /* DualSense */
-    case 0x0DF2054Cu: /* DualSense Edge */
-        return 1;
-    default:
+    static const unsigned char tail[8] = {0, 0, 'P', 'I', 'D', 'V', 'I', 'D'};
+    if (memcmp(product->Data4, tail, sizeof tail) != 0 || product->Data2 || product->Data3)
         return 0;
+    return product->Data1 == 0x0CE6054Cu || product->Data1 == 0x0DF2054Cu;
+}
+
+/*
+ * DirectInput hiding. IDirectInput8 (A and W share the layout): vtable slot 3
+ * is CreateDevice, slot 4 EnumDevices. DIDEVICEINSTANCE (A and W): guidInstance
+ * at +4, guidProduct at +20.
+ */
+typedef HRESULT (WINAPI *create_di_t)(HINSTANCE, DWORD, REFIID, void **, void *);
+typedef BOOL (CALLBACK *enum_cb_t)(const void *inst, void *ref);
+typedef HRESULT (STDMETHODCALLTYPE *enum_devices_t)(void *self, DWORD type, enum_cb_t cb,
+                                                    void *ref, DWORD flags);
+typedef HRESULT (STDMETHODCALLTYPE *create_device_t)(void *self, REFGUID guid, void **dev,
+                                                     void *outer);
+#define DIERR_DEVICENOTREG_ ((HRESULT)0x80040154)
+
+static create_di_t g_create_di;
+static struct {
+    void **vt;
+    enum_devices_t enum_devices;
+    create_device_t create_device;
+} g_vt[2];
+static GUID g_hidden[8];
+static int g_hidden_count;
+
+static int vt_index(void *self)
+{
+    void **vt = *(void ***)self;
+    int i;
+    for (i = 0; i < 2; ++i)
+        if (g_vt[i].vt == vt) return i;
+    return -1;
+}
+
+struct enum_ctx { enum_cb_t cb; void *ref; };
+
+static BOOL CALLBACK enum_filter(const void *inst, void *ref)
+{
+    struct enum_ctx *ctx = ref;
+    const GUID *instance = (const GUID *)((const unsigned char *)inst + 4);
+    const GUID *product = (const GUID *)((const unsigned char *)inst + 20);
+    if (g_using_sony && is_dualsense(product)) {
+        int i, known = 0;
+        for (i = 0; i < g_hidden_count; ++i)
+            if (IsEqualGUID(&g_hidden[i], instance)) known = 1;
+        if (!known && g_hidden_count < 8) {
+            g_hidden[g_hidden_count++] = *instance;
+            log_line("DirectInput: DualSense hidden (read through Sony's libScePad)");
+        }
+        return TRUE; /* DIENUM_CONTINUE: skip it */
     }
+    return ctx->cb(inst, ctx->ref);
 }
 
-static int write_code(unsigned char *at, const unsigned char *bytes, size_t len)
+static HRESULT STDMETHODCALLTYPE enum_devices_hook(void *self, DWORD type, enum_cb_t cb,
+                                                   void *ref, DWORD flags)
 {
-    DWORD old, unused;
-    if (!VirtualProtect(at, len, PAGE_EXECUTE_READWRITE, &old)) return 0;
-    memcpy(at, bytes, len);
-    VirtualProtect(at, len, old, &unused);
-    FlushInstructionCache(GetCurrentProcess(), at, len);
-    return 1;
+    struct enum_ctx ctx = {cb, ref};
+    int i = vt_index(self);
+    if (i < 0) return E_FAIL;
+    if (!cb) return g_vt[i].enum_devices(self, type, cb, ref, flags);
+    return g_vt[i].enum_devices(self, type, enum_filter, &ctx, flags);
 }
 
-static unsigned char *find_check(void)
+static HRESULT STDMETHODCALLTYPE create_device_hook(void *self, REFGUID guid, void **dev,
+                                                    void *outer)
 {
-    unsigned char *base = (unsigned char *)GetModuleHandleW(NULL);
-    IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)base;
-    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + dos->e_lfanew);
-    IMAGE_SECTION_HEADER *sec = IMAGE_FIRST_SECTION(nt);
-    unsigned char *found = NULL;
-    int hits = 0;
-    WORD i;
-    for (i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
-        unsigned char *p, *end;
-        if (!(sec->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
-        p = base + sec->VirtualAddress;
-        end = p + sec->Misc.VirtualSize;
-        if ((size_t)(end - p) < CHECK_LEN) continue;
-        end -= CHECK_LEN;
-        for (; p <= end; ++p) {
-            if (memcmp(p + CHECK_ID_OFFSET, k_ds4_id, sizeof k_ds4_id) == 0 &&
-                fnv1a64(p, CHECK_LEN) == CHECK_FNV1A64) {
-                found = p;
-                ++hits;
+    int i = vt_index(self), j;
+    if (i < 0) return E_FAIL;
+    for (j = 0; guid && g_using_sony && j < g_hidden_count; ++j) {
+        if (IsEqualGUID(&g_hidden[j], guid)) {
+            if (dev) *dev = NULL;
+            return DIERR_DEVICENOTREG_;
+        }
+    }
+    return g_vt[i].create_device(self, guid, dev, outer);
+}
+
+static void dsfix_resolve_internal(void);
+
+static HRESULT WINAPI create_di_hook(HINSTANCE inst, DWORD version, REFIID riid, void **out,
+                                     void *outer)
+{
+    HRESULT hr;
+    dsfix_resolve_internal(); /* decide now whether Sony's library is in use */
+    hr = g_create_di(inst, version, riid, out, outer);
+    if (SUCCEEDED(hr) && out && *out && g_using_sony) {
+        void **vt = **(void ****)out;
+        int i, slot = -1;
+        for (i = 0; i < 2; ++i) {
+            if (g_vt[i].vt == vt) { slot = -2; break; }
+            if (!g_vt[i].vt && slot == -1) slot = i;
+        }
+        if (slot >= 0) {
+            DWORD old, unused;
+            if (VirtualProtect(&vt[3], 2 * sizeof(void *), PAGE_READWRITE, &old)) {
+                g_vt[slot].create_device = (create_device_t)vt[3];
+                g_vt[slot].enum_devices = (enum_devices_t)vt[4];
+                g_vt[slot].vt = vt;
+                vt[3] = (void *)create_device_hook;
+                vt[4] = (void *)enum_devices_hook;
+                VirtualProtect(&vt[3], 2 * sizeof(void *), old, &unused);
+                log_line("DirectInput: device list filtered");
+            } else {
+                log_line("DirectInput: could not filter the device list (error %lu)",
+                         GetLastError());
             }
         }
     }
-    if (hits != 1) {
-        log_line("game check: %d matches; not patching", hits);
-        return NULL;
-    }
-    return found;
+    return hr;
 }
 
-static void patch(void)
+/* Point the game's DirectInput8Create import at create_di_hook. */
+static void hook_dinput_import(void)
 {
-    unsigned char jmp[JMP_LEN] = {0xFF, 0x25, 0, 0, 0, 0};
-    unsigned char *at = find_check();
-    void *target = (void *)is_playstation_pad;
-    if (!at) return;
-    memcpy(jmp + 6, &target, sizeof target);
-    memcpy(g_saved, at, JMP_LEN);
-    if (!write_code(at, jmp, JMP_LEN)) {
-        log_line("game check at +0x%llX: write failed; not patching",
-                 (unsigned long long)(at - (unsigned char *)GetModuleHandleW(NULL)));
-        return;
+    unsigned char *base = (unsigned char *)GetModuleHandleW(NULL);
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+    IMAGE_DATA_DIRECTORY dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    IMAGE_IMPORT_DESCRIPTOR *imp;
+    if (!dir.VirtualAddress) return;
+    for (imp = (IMAGE_IMPORT_DESCRIPTOR *)(base + dir.VirtualAddress); imp->Name; ++imp) {
+        IMAGE_THUNK_DATA *names, *iat;
+        if (_stricmp((const char *)(base + imp->Name), "DINPUT8.dll") != 0) continue;
+        if (!imp->OriginalFirstThunk) continue;
+        names = (IMAGE_THUNK_DATA *)(base + imp->OriginalFirstThunk);
+        iat = (IMAGE_THUNK_DATA *)(base + imp->FirstThunk);
+        for (; names->u1.AddressOfData; ++names, ++iat) {
+            IMAGE_IMPORT_BY_NAME *ibn;
+            DWORD old, unused;
+            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
+            ibn = (IMAGE_IMPORT_BY_NAME *)(base + names->u1.AddressOfData);
+            if (strcmp((const char *)ibn->Name, "DirectInput8Create") != 0) continue;
+            if (!VirtualProtect(&iat->u1.Function, sizeof(void *), PAGE_READWRITE, &old)) break;
+            g_create_di = (create_di_t)iat->u1.Function;
+            iat->u1.Function = (ULONG_PTR)create_di_hook;
+            VirtualProtect(&iat->u1.Function, sizeof(void *), old, &unused);
+            log_line("DirectInput8Create import hooked");
+            return;
+        }
     }
-    g_patched_at = at;
-    log_line("game check at +0x%llX patched: DualSense and DualSense Edge count as PlayStation pads",
-             (unsigned long long)(at - (unsigned char *)GetModuleHandleW(NULL)));
-}
-
-static void unpatch(void)
-{
-    if (!g_patched_at) return;
-    if (write_code(g_patched_at, g_saved, JMP_LEN)) {
-        log_line("game check restored");
-        g_patched_at = NULL;
-    }
+    log_line("no DirectInput8Create import found; DualSense not hidden from DirectInput");
 }
 
 static int file_version(const wchar_t *path, DWORD *ms, DWORD *ls)
@@ -276,11 +319,7 @@ static BOOL CALLBACK resolve_once(PINIT_ONCE once, PVOID param, PVOID *ctx)
     HMODULE lib = NULL;
     int i;
     (void)once; (void)param; (void)ctx;
-    /* Sony's library only with the patch in place: without it the game would
-       read a DualSense through both the library and its generic pad. */
-    if (g_sony[0] && !g_patched_at)
-        log_line("game check not patched; using the game's original libScePad");
-    if (g_sony[0] && g_patched_at) {
+    if (g_sony[0]) {
         lib = LoadLibraryExW(g_sony, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
         if (lib && !GetProcAddress(lib, "scePadReadState")) {
             FreeLibrary(lib);
@@ -288,13 +327,13 @@ static BOOL CALLBACK resolve_once(PINIT_ONCE once, PVOID param, PVOID *ctx)
         }
         log_line(lib ? "Sony libScePad loaded" : "Sony libScePad failed to load (error %lu)",
                  GetLastError());
+        if (lib) InterlockedExchange(&g_using_sony, 1);
     }
     if (!lib) {
         wchar_t orig[MAX_PATH];
-        unpatch();
         _snwprintf(orig, MAX_PATH, L"%lslibScePad_orig.dll", g_dir);
         lib = LoadLibraryW(orig);
-        log_line(lib ? "game's original libScePad loaded" :
+        log_line(lib ? "game's original libScePad loaded; DualSense not hidden" :
                        "game's original libScePad_orig.dll failed to load (error %lu); pads unavailable",
                  GetLastError());
     }
@@ -305,10 +344,15 @@ static BOOL CALLBACK resolve_once(PINIT_ONCE once, PVOID param, PVOID *ctx)
     return TRUE;
 }
 
+static void dsfix_resolve_internal(void)
+{
+    InitOnceExecuteOnce(&g_once, resolve_once, NULL, NULL);
+}
+
 /* Called by the thunks the first time any pad function is used. */
 void dsfix_resolve(void)
 {
-    InitOnceExecuteOnce(&g_once, resolve_once, NULL, NULL);
+    dsfix_resolve_internal();
 }
 
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
@@ -323,7 +367,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
         log_open();
         log_line("DualSense fix " DSFIX_VERSION " loaded");
         find_sony();
-        if (g_sony[0]) patch();
+        if (g_sony[0]) hook_dinput_import();
     }
     return TRUE;
 }
