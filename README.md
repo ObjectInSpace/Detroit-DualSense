@@ -43,7 +43,7 @@ No Sony files are included. No game file is modified on disk except
 
 If the log says "no libScePad 1.9 or later found", the runtime is too old.
 Playing a recent Sony PC game should bring it up to date: on the machine this
-was tested on, the runtime updated itself from libScePad 1.6 to 1.9 the day a
+was tested on, the runtime updated itself to version 7.02 (libScePad 1.9) the day a
 Sony game was first played. What exactly triggers an update is not known.
 Running its `PsPcSdkUpdateChecker.exe` by hand did nothing visible, and a
 Sony game running for two minutes did not start the runtime at all.
