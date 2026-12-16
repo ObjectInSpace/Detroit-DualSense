@@ -30,7 +30,7 @@
 #include <string.h>
 #include <wchar.h>
 
-#define DSFIX_VERSION "1.0.1"
+#define DSFIX_VERSION "1.0.0"
 #define DSFIX_COUNT 31
 
 /*
